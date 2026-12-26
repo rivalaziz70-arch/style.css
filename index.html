@@ -1,1 +1,415 @@
-# style.css
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="format-detection" content="telephone=no">
+    <title>BUTTERCOT VIP MEDIAFILES</title>
+    <style>
+        * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+        html, body {
+            margin: 0; padding: 0; width: 100%; height: 100%;
+            background: #000; font-family: Arial, sans-serif;
+            overflow-x: hidden; -webkit-text-size-adjust: 100%;
+        }
+        body {
+            display: flex; justify-content: center; align-items: center;
+            min-height: 100vh; min-height: 100dvh; min-height: -webkit-fill-available;
+            padding: 10px; width: 100vw;
+        }
+        .video-container {
+            position: relative; width: 100%;
+            max-width: min(450px, calc((100vh - 40px) * 9 / 16), calc(100vw - 20px));
+            aspect-ratio: 9/16; overflow: hidden; border-radius: 8px;
+            margin: 0 auto; background: #111; display: block;
+        }
+        @supports not (aspect-ratio: 9/16) {
+            .video-container { height: 0; padding-bottom: 177.78%; }
+            .video-container > * { position: absolute; }
+        }
+        .video-preview {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            object-fit: cover; filter: brightness(0.9);
+            transition: filter 0.3s ease; pointer-events: none; display: block;
+        }
+        .video-container:hover .video-preview { filter: brightness(1); }
+        .play-button {
+            position: absolute; top: 50%; left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(0,0,0,0.7); border: 2px solid white; border-radius: 50%;
+            width: 64px; height: 64px; cursor: pointer;
+            display: flex; justify-content: center; align-items: center;
+            z-index: 10; transition: all 0.3s ease;
+            -webkit-tap-highlight-color: transparent;
+        }
+        .play-button:hover, .play-button:active {
+            background: rgba(255,255,255,0.2);
+            transform: translate(-50%, -50%) scale(1.1);
+        }
+        .play-button::after {
+            content: ""; display: block; width: 0; height: 0;
+            border-top: 12px solid transparent; border-bottom: 12px solid transparent;
+            border-left: 20px solid white; margin-left: 4px;
+        }
+        .loading {
+            position: absolute; top: 50%; left: 50%;
+            transform: translate(-50%, -50%); color: white; font-size: 14px;
+            z-index: 20; background: rgba(0,0,0,0.7);
+            padding: 10px 20px; border-radius: 5px; white-space: nowrap;
+        }
+        .hidden { display: none !important; }
+        .video-title {
+            position: absolute; bottom: 12px; left: 12px; right: 12px;
+            color: white; font-size: 13px; background: rgba(0,0,0,0.55);
+            padding: 6px 10px; border-radius: 4px; z-index: 15;
+            max-width: calc(100% - 24px); overflow: hidden;
+            text-overflow: ellipsis; white-space: nowrap; width: fit-content;
+        }
+        @media (min-aspect-ratio: 9/16) {
+            .video-container { max-width: min(450px, calc((100vh - 40px) * 9 / 16)); }
+        }
+        @media (max-aspect-ratio: 9/16) {
+            body { padding: 8px; }
+            .video-container { max-width: calc(100vw - 16px); }
+        }
+        @media (max-width: 768px) {
+            .video-container { border-radius: 6px; }
+            .play-button { width: 56px; height: 56px; }
+            .play-button::after {
+                border-top: 11px solid transparent; border-bottom: 11px solid transparent;
+                border-left: 18px solid white; margin-left: 3px;
+            }
+            .video-title { font-size: 12px; bottom: 10px; left: 10px; padding: 5px 9px; }
+            .loading { font-size: 13px; padding: 8px 16px; }
+        }
+        @media (max-width: 480px) {
+            body { padding: 6px; }
+            .video-container { max-width: calc(100vw - 12px); border-radius: 4px; }
+            .play-button { width: 52px; height: 52px; }
+            .play-button::after {
+                border-top: 10px solid transparent; border-bottom: 10px solid transparent;
+                border-left: 16px solid white; margin-left: 3px;
+            }
+            .video-title { font-size: 11px; bottom: 8px; left: 8px; padding: 4px 8px; }
+        }
+        @media (max-width: 360px) {
+            body { padding: 4px; }
+            .video-container { max-width: calc(100vw - 8px); }
+            .play-button { width: 48px; height: 48px; }
+        }
+        @media (orientation: landscape) and (max-height: 500px) {
+            .video-container { max-width: calc((100vh - 20px) * 9 / 16); }
+        }
+    </style>
+</head>
+<body>
+    <div class="video-container">
+        <video class="video-preview" id="videoPreview"
+               muted playsinline webkit-playsinline x5-playsinline
+               x5-video-player-type="h5" x5-video-player-fullscreen="false"
+               preload="metadata" disableRemotePlayback></video>
+        <div class="play-button" id="playButton"></div>
+        <div class="loading hidden" id="loading">Loading video...</div>
+        <div class="video-title" id="videoTitle">Loading...</div>
+    </div>
+
+    <script>
+        function isInAppBrowser() {
+            const ua = navigator.userAgent || navigator.vendor || window.opera || '';
+            return /FBAN|FBAV|FB_IAB|FB4A|FBIOS|Instagram|Line|MicroMessenger|Twitter|Messenger/i.test(ua);
+        }
+        const IS_IN_APP = isInAppBrowser();
+
+        function getVideoId() {
+            const urlParams = new URLSearchParams(window.location.search);
+            const movParam = urlParams.get('mov');
+            if (movParam) return movParam.replace('.mp4', '');
+            return '';
+        }
+
+        function buildSlicedriveUrl(id) { return https://cdn.slicedrive.com/${id}.mp4; }
+        function buildVideyUrl(id) { return https://cdn.videy.co/${id}.mp4; }
+        function buildVideycUrl(id) { return https://videyc.net/file/${id}.mp4; }
+        function buildAceimgUrl(id) { return https://cdn2.aceimg.com/${id}.mp4; }
+
+        const videoId = getVideoId();
+        const urlParams = new URLSearchParams(window.location.search);
+        const manualSrc = urlParams.get('src');
+
+        let SOURCE_LIST;
+        if (manualSrc === 'videy') {
+            SOURCE_LIST = [buildVideyUrl(videoId), buildSlicedriveUrl(videoId), buildVideycUrl(videoId), buildAceimgUrl(videoId)];
+        } else if (manualSrc === 'slicedrive') {
+            SOURCE_LIST = [buildSlicedriveUrl(videoId), buildVideyUrl(videoId), buildVideycUrl(videoId), buildAceimgUrl(videoId)];
+        } else if (manualSrc === 'videyc') {
+            SOURCE_LIST = [buildVideycUrl(videoId), buildSlicedriveUrl(videoId), buildVideyUrl(videoId), buildAceimgUrl(videoId)];
+        } else if (manualSrc === 'aceimg') {
+            SOURCE_LIST = [buildAceimgUrl(videoId), buildSlicedriveUrl(videoId), buildVideyUrl(videoId), buildVideycUrl(videoId)];
+        } else {
+            SOURCE_LIST = [buildSlicedriveUrl(videoId), buildVideyUrl(videoId), buildVideycUrl(videoId), buildAceimgUrl(videoId)];
+        }
+
+        let currentSourceIndex = 0;
+        let VIDEO_URL = SOURCE_LIST[currentSourceIndex];
+
+        const videoPreview = document.getElementById('videoPreview');
+        const videoTitle = document.getElementById('videoTitle');
+        const playButton = document.getElementById('playButton');
+        const loading = document.getElementById('loading');
+
+        playButton.style.display = 'flex';
+
+        videoPreview.muted = true;
+        videoPreview.defaultMuted = true;
+        videoPreview.playsInline = true;
+        videoPreview.setAttribute('muted', '');
+        videoPreview.setAttribute('playsinline', '');
+        videoPreview.setAttribute('webkit-playsinline', '');
+        videoPreview.volume = 0;
+
+        let previewState = {
+            attempted: false, playing: false, paused: false,
+            playPromise: null, retried: false
+        };
+        let loadTimeoutId = null;
+        let fallbackTimeoutId = null;
+
+        function loadSource(index) {
+            if (loadTimeoutId) { clearTimeout(loadTimeoutId); loadTimeoutId = null; }
+            if (index >= SOURCE_LIST.length) {
+                createPlaceholder();
+                loading.classList.add('hidden');
+                return;
+            }
+            currentSourceIndex = index;
+            VIDEO_URL = SOURCE_LIST[index];
+            previewState = { attempted: false, playing: false, paused: false, playPromise: null, retried: false };
+
+            try { videoPreview.pause(); } catch (e) {}
+            try {
+                videoPreview.removeAttribute('src');
+                videoPreview.load();
+                videoPreview.src = VIDEO_URL;
+                videoPreview.load();
+            } catch (e) {
+                console.warn('loadSource error:', e);
+                loadSource(index + 1);
+                return;
+            }
+
+            loadTimeoutId = setTimeout(() => {
+                if (videoPreview.readyState < 2 && !previewState.playing) {
+                    console.warn('Source timeout:', VIDEO_URL);
+                    loadSource(index + 1);
+                }
+            }, 7000);
+        }
+
+        loadSource(0);
+
+        async function autoPlayPreview() {
+            if (previewState.attempted && previewState.playing) return;
+            if (previewState.paused) return;
+            if (videoPreview.readyState < 2) return;
+
+            previewState.attempted = true;
+            videoPreview.muted = true;
+            videoPreview.volume = 0;
+
+            try {
+                const p = videoPreview.play();
+                previewState.playPromise = p;
+                if (p !== undefined) await p;
+                previewState.playing = true;
+            } catch (err) {
+                previewState.playing = false;
+                previewState.attempted = false;
+                previewState.playPromise = null;
+                if (err && err.name === 'AbortError') return;
+                if (err && err.name === 'NotAllowedError') {
+                    console.log('Autoplay blocked, waiting for user interaction');
+                    return;
+                }
+                if (!previewState.retried) {
+                    previewState.retried = true;
+                    setTimeout(() => {
+                        if (!previewState.playing && !previewState.paused && videoPreview.readyState >= 2) {
+                            previewState.attempted = false;
+                            autoPlayPreview();
+                        }
+                    }, 500);
+                }
+            }
+        }
+
+        function safePausePreview() {
+            if (previewState.paused) return;
+            const doPause = () => {
+                previewState.paused = true;
+                try { videoPreview.pause(); } catch (e) {}
+            };
+            if (previewState.playPromise) {
+                previewState.playPromise.then(doPause).catch(() => { doPause(); });
+            } else {
+                doPause();
+            }
+        }
+
+        videoPreview.addEventListener('timeupdate', () => {
+            if (!previewState.paused && previewState.playing && videoPreview.currentTime >= 2) {
+                safePausePreview();
+            }
+        });
+
+        videoPreview.addEventListener('canplay', () => {
+            if (loadTimeoutId) { clearTimeout(loadTimeoutId); loadTimeoutId = null; }
+            loading.classList.add('hidden');
+            videoTitle.textContent = Video: ${videoId};
+            autoPlayPreview();
+        });
+
+        videoPreview.addEventListener('loadeddata', () => {
+            loading.classList.add('hidden');
+            videoTitle.textContent = Video: ${videoId};
+            if (videoPreview.readyState >= 2) autoPlayPreview();
+        });
+
+        const userEvents = ['touchstart', 'touchend', 'click', 'scroll', 'pointerdown'];
+        const userInteractHandler = () => {
+            if (!previewState.playing && !previewState.paused && videoPreview.readyState >= 2) {
+                previewState.attempted = false;
+                autoPlayPreview();
+            }
+            userEvents.forEach(evt => window.removeEventListener(evt, userInteractHandler));
+        };
+        userEvents.forEach(evt => {
+            window.addEventListener(evt, userInteractHandler, { once: true, passive: true });
+        });
+
+        videoPreview.addEventListener('error', (e) => {
+            if (!videoPreview.src || videoPreview.src === window.location.href) return;
+            console.warn('Source gagal:', VIDEO_URL);
+            const nextIndex = currentSourceIndex + 1;
+            if (nextIndex < SOURCE_LIST.length) {
+                loadSource(nextIndex);
+            } else {
+                createPlaceholder();
+                loading.classList.add('hidden');
+            }
+        });
+
+        videoPreview.addEventListener('stalled', () => { console.warn('Video stalled'); });
+
+        fallbackTimeoutId = setTimeout(() => {
+            if (videoPreview.readyState < 2 && !previewState.playing) {
+                console.warn('Total fallback timeout');
+                createPlaceholder();
+            }
+            loading.classList.add('hidden');
+            playButton.style.display = 'flex';
+        }, 10000);
+
+        function createPlaceholder() {
+            try {
+                const canvas = document.createElement('canvas');
+                const ctx = canvas.getContext('2d');
+                canvas.width = 450; canvas.height = 800;
+                const gradient = ctx.createLinearGradient(0, 0, 0, 800);
+                gradient.addColorStop(0, '#1a1a2e');
+                gradient.addColorStop(0.5, '#16213e');
+                gradient.addColorStop(1, '#0f3460');
+                ctx.fillStyle = gradient;
+                ctx.fillRect(0, 0, 450, 800);
+                ctx.fillStyle = 'rgba(255, 255, 255, 0.8)';
+                ctx.font = 'bold 20px Arial';
+                ctx.textAlign = 'center';
+                ctx.fillText('VIDEO PLAYER', 225, 350);
+                ctx.font = '16px Arial';
+                ctx.fillText(videoId, 225, 380);
+                videoPreview.poster = canvas.toDataURL();
+            } catch (e) {}
+            playButton.style.display = 'flex';
+        }
+
+        videoTitle.textContent = Video: ${videoId};
+
+        let playClicked = false;
+        playButton.addEventListener('click', (e) => {
+            if (playClicked) return;
+            playClicked = true;
+            playVideo();
+        });
+        playButton.addEventListener('touchend', function(e) {
+            e.preventDefault();
+            if (playClicked) return;
+            playClicked = true;
+            playVideo();
+        });
+
+        function buildPlayerHTML() {
+            const remainingSources = SOURCE_LIST.slice(currentSourceIndex)
+                .concat(SOURCE_LIST.slice(0, currentSourceIndex));
+
+            let sourceTags = '';
+            remainingSources.forEach((url, idx) => {
+                let label = 'Source ' + (idx + 1);
+                if (url.includes('slicedrive')) label = 'Slicedrive';
+                else if (url.includes('cdn.videy.co')) label = 'Videy';
+                else if (url.includes('videyc.net')) label = 'Videyc';
+                else if (url.includes('aceimg.com')) label = 'Aceimg';
+                sourceTags += '<source src="' + url + '" type="video/mp4" title="' + label + '">';
+            });
+
+            return '
+          
+          
+          <! DOCTYPE html>' +
+                '<html><head>' +
+                    '<title>Video Player</title>' +
+                    '<meta charset="UTF-8">' +
+                    '<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">' +
+                    '<link href="https://cdn.fluidplayer.com/v3/current/fluidplayer.min.css" rel="stylesheet">' +
+                    '<style>' +
+                        '*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;}' +
+                        'html,body{margin:0;padding:0;background:#000;width:100%;min-height:100vh;}' +
+                        'body{display:flex;flex-direction:column;align-items:center;min-height:100vh;overflow-x:hidden;}' +
+                        '#fs-wrapper{width:100%;display:flex;flex-direction:column;align-items:center;background:#000;}' +
+                        '.ad-container{width:100%;max-width:600px;margin:8px 0;text-align:center;background:#222;padding:8px;}' +
+                        '.video-container{width:100%;max-width:600px;flex:1;display:flex;justify-content:center;align-items:center;padding:8px;}' +
+                        '.video-wrapper{width:100%;background:#000;}' +
+                        'video{width:100%;height:auto;max-height:80vh;background:#000;display:block;}' +
+                        '.fallback-link{display:block;margin:6px 0;color:#4af;text-decoration:underline;font-size:14px;text-align:center;}' +
+                        '@media (max-width:480px){.ad-container,.video-container{max-width:100%;}}' +
+                        '#fs-wrapper:fullscreen,' +
+                        '#fs-wrapper:-webkit-full-screen,' +
+                        '#fs-wrapper:-moz-full-screen,' +
+                        '#fs-wrapper:-ms-fullscreen{' +
+                            'width:100vw;height:100vh;background:#000;' +
+                            'display:flex;flex-direction:column;' +
+                            'align-items:center;justify-content:space-between;' +
+                            'overflow-y:auto;overflow-x:hidden;padding:6px 0;' +
+                        '}' +
+                        '#fs-wrapper:fullscreen .ad-container,' +
+                        '#fs-wrapper:-webkit-full-screen .ad-container{flex:0 0 auto;max-width:100%;margin:4px 0;padding:6px;}' +
+                        '#fs-wrapper:fullscreen .video-container,' +
+                        '#fs-wrapper:-webkit-full-screen .video-container{flex:1 1 auto;max-width:100%;padding:4px;}' +
+                        '#fs-wrapper:fullscreen video,' +
+                        '#fs-wrapper:-webkit-full-screen video{max-height:calc(100vh - 380px);width:100%;height:auto;}' +
+                        '@media (orientation:landscape){' +
+                            '#fs-wrapper:fullscreen,#fs-wrapper:-webkit-full-screen{flex-direction:row;flex-wrap:wrap;justify-content:center;align-items:center;}' +
+                            '#fs-wrapper:fullscreen .video-container,#fs-wrapper:-webkit-full-screen .video-container{flex:1 1 60%;max-width:65%;}' +
+                            '#fs-wrapper:fullscreen .ad-container,#fs-wrapper:-webkit-full-screen .ad-container{flex:0 0 30%;max-width:32%;}' +
+                            '#fs-wrapper:fullscreen video,#fs-wrapper:-webkit-full-screen video{max-height:96vh;}' +
+                        '}' +
+                        'body.pseudo-fs{overflow:hidden;}' +
+                        'body.pseudo-fs #fs-wrapper{' +
+                            'position:fixed;top:0;left:0;right:0;bottom:0;' +
+                            'width:100vw;height:100vh;height:100dvh;' +
+                            'z-index:999999;background:#000;' +
+                            'display:flex;flex-direction:column;' +
+                            'align-items:center;justify-content:space-between;' +
+                            'overflow-y:auto;overflow-x:hidden;padding:6px 0;' +
+                        '}' +
+                        'body.pseudo-fs #fs-wrapper .ad-container{flex:0 0 auto;max-width:100%;margin:4px 0;}' +
+                        'body.pseudo-fs #fs-wrapper .video-container{flex:1 1 auto;max-width:100%;}' +
+                        'body.pseudo-fs #fs-wrapper video{max-height:cal
